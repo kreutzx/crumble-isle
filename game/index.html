@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crumble Isle</title>
+<meta name="description" content="Crumble Isle: a first-person voxel sandbox on a floating island that falls away ring by ring while you mine, build outward and collect Sky Gems.">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="Crumble Isle, a floating voxel island that crumbles at its rim"></canvas>
+
+<div id="hud" class="hidden" aria-live="polite">
+  <div id="hud-top">
+    <div class="stat" id="stat-gems"><span class="stat-icon gem-icon"></span><span id="gem-count">0 / 8</span><span class="stat-label">Sky Gems</span></div>
+    <div class="stat" id="stat-score"><span id="score-value">0</span><span class="stat-label">Score</span></div>
+    <div class="stat" id="stat-integrity"><span id="integrity-value">100%</span><span class="stat-label">Island</span></div>
+  </div>
+
+  <div id="crumble-meter">
+    <div id="crumble-label">NEXT RUMBLE</div>
+    <div id="crumble-track"><div id="crumble-fill"></div></div>
+  </div>
+
+  <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
+
+  <div id="toasts"></div>
+
+  <div id="bottom-bar">
+    <div id="hotbar"></div>
+    <div id="void-warning" class="hidden">MIND THE VOID</div>
+  </div>
+</div>
+
+<div id="title" class="screen">
+  <div class="title-glow"></div>
+  <div class="title-inner">
+    <p class="kicker">A FLOATING WORLD THAT WILL NOT HOLD STILL</p>
+    <h1>CRUMBLE<br><span>ISLE</span></h1>
+    <p class="story">A last island drifts above the endless sky, and every twenty seconds the rim cracks away. Mine the rock, build bridges into the air, and gather the Sky Gems before the ground is gone.</p>
+    <div class="controls-grid">
+      <div><b>WASD</b><span>move</span></div>
+      <div><b>Mouse</b><span>look</span></div>
+      <div><b>Space</b><span>jump</span></div>
+      <div><b>Left click</b><span>mine block</span></div>
+      <div><b>Right click</b><span>place block</span></div>
+      <div><b>1 – 6</b><span>choose block</span></div>
+      <div><b>P / Esc</b><span>pause</span></div>
+      <div><b>Goal</b><span>8 Sky Gems</span></div>
+    </div>
+    <button id="start-button" class="big-button" type="button">START DIGGING</button>
+    <p class="footnote">Score = gems × 100 + blocks placed × 5</p>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <p class="kicker">TAKING A BREATH</p>
+    <h2>PAUSED</h2>
+    <div class="controls-grid compact">
+      <div><b>WASD</b><span>move</span></div>
+      <div><b>Mouse</b><span>look</span></div>
+      <div><b>Space</b><span>jump</span></div>
+      <div><b>Left click</b><span>mine block</span></div>
+      <div><b>Right click</b><span>place block</span></div>
+      <div><b>1 – 6</b><span>choose block</span></div>
+    </div>
+    <button id="resume-button" class="big-button" type="button">BACK TO THE ISLE</button>
+  </div>
+</div>
+
+<div id="win" class="screen hidden">
+  <div class="panel result">
+    <p class="kicker">THE SKY IS YOURS</p>
+    <h2>ALL GEMS GATHERED</h2>
+    <p class="result-line">You pulled <b id="win-gems">8</b> Sky Gems out of a falling world.</p>
+    <div class="score-row">
+      <div><span id="win-score">0</span><small>FINAL SCORE</small></div>
+      <div><span id="win-time">0:00</span><small>TIME</small></div>
+      <div><span id="win-placed">0</span><small>BLOCKS PLACED</small></div>
+    </div>
+    <button id="again-button" class="big-button" type="button">PLAY AGAIN</button>
+  </div>
+</div>
+
+<div id="lose" class="screen hidden">
+  <div class="panel result">
+    <p class="kicker" id="lose-kicker">THE ISLE IS GONE</p>
+    <h2 id="lose-title">LOST TO THE VOID</h2>
+    <p class="result-line" id="lose-line">The last rock slipped out from under you.</p>
+    <div class="score-row">
+      <div><span id="lose-score">0</span><small>FINAL SCORE</small></div>
+      <div><span id="lose-gems">0</span><small>SKY GEMS</small></div>
+      <div><span id="lose-time">0:00</span><small>TIME</small></div>
+    </div>
+    <button id="restart-button" class="big-button" type="button">TRY AGAIN</button>
+  </div>
+</div>
+
+<div id="loading">RAISING THE ISLE…</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

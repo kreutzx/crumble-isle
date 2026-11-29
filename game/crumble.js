@@ -1,11 +1,12 @@
-// The crumble system. Every RUMBLE_PERIOD seconds the outermost remaining ring of blocks shakes,
-// wears a crack overlay and is announced on the HUD; after a short warning it breaks free and falls
-// into the void. Island integrity is the share of the original rings still standing.
+// The crumble system. On a timer (30 seconds at the start of a run, tightening once gems come in)
+// the outermost remaining ring of blocks shakes, wears a glowing crack overlay and is announced on
+// the HUD; after a short warning it breaks free and falls into the void. Island integrity is the
+// share of the original rings still standing.
 import * as THREE from 'three';
 import { BLOCKS, CRACK_TILE } from './blocks.js';
 import { buildBlockGeometry } from './world.js';
 
-const RUMBLE_PERIOD = 20;
+const START_PERIOD = 30;
 const MIN_PERIOD = 12;
 const WARNING = 3;
 const MAX_DEBRIS = 900;
@@ -18,8 +19,8 @@ export class Crumble {
     this.audio = audio;
     this.callbacks = callbacks;
     this.phase = 'idle';
-    this.period = RUMBLE_PERIOD;
-    this.timer = RUMBLE_PERIOD;
+    this.period = START_PERIOD;
+    this.timer = START_PERIOD;
     this.warningLeft = 0;
     this.ring = -1;
     this.removedOriginal = 0;
@@ -28,10 +29,12 @@ export class Crumble {
     this.debrisMesh = null;
     this.overlay = null;
     this.tickTimer = 0;
+    this.glow = 0;
+    this.cracked = [];
     this.crackMaterial = new THREE.MeshBasicMaterial({
       map: atlas.texture,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.96,
       alphaTest: 0.04,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -43,20 +46,22 @@ export class Crumble {
 
   reset() {
     this.phase = 'idle';
-    this.period = RUMBLE_PERIOD;
-    this.timer = RUMBLE_PERIOD;
+    this.period = START_PERIOD;
+    this.timer = START_PERIOD;
     this.warningLeft = 0;
     this.ring = -1;
     this.removedOriginal = 0;
     this.totalRings = this.world.initialMaxRing + 1;
     this.tickTimer = 0;
+    this.glow = 0;
+    this.cracked = [];
     this.clearOverlay();
     this.clearDebris();
   }
 
-  /** Shortens the interval as gems are collected (20s down to a 12s floor). */
+  /** Shortens the interval once gems start coming in (20s down to a 12s floor). */
   setPeriod(period) {
-    this.period = Math.max(MIN_PERIOD, Math.min(RUMBLE_PERIOD, period));
+    this.period = Math.max(MIN_PERIOD, Math.min(START_PERIOD, period));
     if (this.phase === 'idle') this.timer = Math.min(this.timer, this.period);
   }
 
@@ -101,12 +106,15 @@ export class Crumble {
     this.tickTimer = 0;
 
     const blocks = this.world.ringBlocks(ring);
-    this.cracked = blocks;
+    // The fracture spreads a little past the doomed contour, so the warning looks like the whole
+    // rim is giving way rather than a tidy line.
+    const spread = ring > 0 ? this.world.ringBlocks(ring - 1).filter((_, i) => i % 3 === 0) : [];
+    this.cracked = blocks.concat(spread);
     if (blocks.length > 0) {
-      const geometry = buildBlockGeometry(blocks, this.atlas, {
+      const geometry = buildBlockGeometry(this.cracked, this.atlas, {
         allFaces: true,
         tile: CRACK_TILE,
-        inflate: 0.012,
+        inflate: 0.018,
       });
       this.overlay = new THREE.Mesh(geometry, this.crackMaterial);
       this.overlay.renderOrder = 4;
@@ -182,12 +190,15 @@ export class Crumble {
       if (this.timer <= 0) this.startWarning();
     } else if (this.phase === 'warning') {
       this.warningLeft -= dt;
+      this.glow += dt;
       if (this.overlay) {
         this.overlay.position.set(
           (Math.random() - 0.5) * 0.075,
           (Math.random() - 0.5) * 0.075,
           (Math.random() - 0.5) * 0.075,
         );
+        // The molten seams breathe brighter as the fall gets closer.
+        this.crackMaterial.opacity = 0.78 + 0.22 * Math.sin(this.glow * 13);
       }
       this.tickTimer -= dt;
       if (this.tickTimer <= 0 && this.warningLeft > 0.2) {

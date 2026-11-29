@@ -212,34 +212,43 @@ export function makeAtlas() {
     for (let i = 0; i < 8; i++) p(Math.floor(rng() * RES), Math.floor(rng() * RES), '#58e8d8');
   });
 
-  // 9: transparent crack overlay, a bold branching fracture for a block about to fall
+  // 9: transparent crack overlay. Bold molten seams radiate from the middle of each block with a
+  // soft orange bloom and a white-hot core, so a doomed rim reads instantly even in a still frame.
   tile(9, (p) => {
-    const arms = [
-      [8, 0, 0, 1],
-      [8, 15, 0, -1],
-      [0, 8, 1, 0],
-      [15, 8, -1, 0],
-      [1, 2, 1, 1],
-      [14, 3, -1, 1],
-      [2, 14, 1, -1],
-      [13, 13, -1, -1],
-    ];
-    arms.forEach(([sx, sy, dx, dy], ai) => {
-      let x = sx;
-      let y = sy;
-      const len = ai < 4 ? 7 : 5;
-      for (let s = 0; s < len; s++) {
-        const shade = s < 3 ? '#120d11' : '#2c2028';
-        p(x, y, shade);
-        p(x + (dy !== 0 ? 1 : 0), y + (dx !== 0 ? 1 : 0), shade);
-        if (s % 2 === 0) p(x - dy, y - dx, '#4d3942');
-        if (rng() > 0.55) p(x + dy, y + dx, '#3a2a32');
-        x += dx + (rng() > 0.7 ? Math.sign(dx || 1) : 0);
-        y += dy + (rng() > 0.7 ? Math.sign(dy || 1) : 0);
+    const stroke = (x0, y0, x1, y1, color, width = 0) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+      for (let s = 0; s <= steps; s++) {
+        const x = Math.round(x0 + ((x1 - x0) * s) / steps);
+        const y = Math.round(y0 + ((y1 - y0) * s) / steps);
+        for (let oy = -width; oy <= width; oy++) {
+          for (let ox = -width; ox <= width; ox++) {
+            if (Math.abs(ox) + Math.abs(oy) > width) continue;
+            p(x + ox, y + oy, color);
+          }
+        }
       }
-    });
-    for (let i = 0; i < 10; i++) p(Math.floor(rng() * RES), Math.floor(rng() * RES), 'rgba(18,13,17,0.9)');
-    for (let i = 0; i < 7; i++) p(5 + Math.floor(rng() * 6), 5 + Math.floor(rng() * 6), 'rgba(236,222,196,0.35)');
+    };
+    const arms = [
+      [8, 8, 8, 0],
+      [8, 8, 15, 8],
+      [8, 8, 8, 15],
+      [8, 8, 0, 8],
+      [8, 8, 14, 3],
+      [8, 8, 3, 13],
+    ];
+    for (const [x0, y0, x1, y1] of arms) stroke(x0, y0, x1, y1, 'rgba(255,96,10,0.42)', 2);
+    for (const [x0, y0, x1, y1] of arms) stroke(x0, y0, x1, y1, '#ff7a14', 1);
+    stroke(8, 8, 8, 0, '#ffe6a0');
+    stroke(8, 8, 15, 8, '#ffe6a0');
+    // Branches splitting off the main seams.
+    stroke(8, 4, 4, 2, '#ffb02e');
+    stroke(11, 8, 13, 12, '#ffb02e');
+    stroke(4, 8, 1, 11, '#ffb02e');
+    stroke(8, 12, 11, 15, '#ff9a24');
+    for (let y = 7; y <= 9; y++) {
+      for (let x = 7; x <= 9; x++) p(x, y, '#ffc75c');
+    }
+    p(8, 8, '#fff3cd');
   });
 
   // 10: planks, horizontal boards with nails

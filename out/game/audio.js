@@ -110,11 +110,13 @@ export class SoundFX {
 
   rumble() {
     if (!this.ensure()) return;
-    this.noiseBurst({ dur: 2.6, gain: 0.5, filter: 'lowpass', freq: 190, freqEnd: 70, q: 1.5 });
-    this.tone({ freq: 58, slide: 38, dur: 2.4, type: 'sine', gain: 0.34, attack: 0.25 });
-    this.tone({ freq: 82, slide: 52, dur: 2.2, type: 'triangle', gain: 0.12, attack: 0.35 });
-    for (let i = 0; i < 5; i++) {
-      this.noiseBurst({ dur: 0.1, gain: 0.14, filter: 'bandpass', freq: 700 + Math.random() * 900, q: 2, delay: 0.2 + i * 0.42 });
+    this.noiseBurst({ dur: 3, gain: 0.66, filter: 'lowpass', freq: 230, freqEnd: 62, q: 1.6 });
+    this.tone({ freq: 54, slide: 33, dur: 2.9, type: 'sine', gain: 0.46, attack: 0.2 });
+    this.tone({ freq: 82, slide: 48, dur: 2.6, type: 'triangle', gain: 0.2, attack: 0.3 });
+    // A deep sub-bass swell that the whole island seems to sit on.
+    this.tone({ freq: 36, slide: 27, dur: 3.1, type: 'sine', gain: 0.24, attack: 0.4 });
+    for (let i = 0; i < 7; i++) {
+      this.noiseBurst({ dur: 0.12, gain: 0.2, filter: 'bandpass', freq: 650 + Math.random() * 1000, q: 2, delay: 0.2 + i * 0.34 });
     }
   }
 

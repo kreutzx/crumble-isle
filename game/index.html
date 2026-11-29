@@ -17,11 +17,13 @@
 <div id="hud" class="hidden" aria-live="polite">
   <div id="hud-top">
     <div id="hearts" aria-label="Hearts remaining"></div>
-    <div class="stat" id="stat-gems"><span class="stat-icon gem-icon"></span><span id="gem-count">0 / 8</span><span class="stat-label">Sky Gems</span></div>
+    <div class="stat" id="stat-gems"><span class="stat-icon gem-icon"></span><span id="gem-count">0 / 8</span><span class="stat-label">Sky Gems</span><span id="gem-pips" aria-hidden="true"></span></div>
     <div class="stat" id="stat-shards"><span class="shard-icon"></span><span id="shard-count">0</span><span class="stat-label">Shards</span></div>
     <div class="stat" id="stat-score"><span id="score-value">0</span><span class="stat-label">Score</span></div>
-    <div class="stat" id="stat-integrity"><span id="integrity-value">100%</span><span class="stat-label">Island</span></div>
+    <div class="stat" id="stat-integrity"><span id="integrity-value">100%</span><span class="stat-label">ISLAND</span><span id="integrity-track"><span id="integrity-fill"></span></span></div>
   </div>
+
+  <div id="run-objective" class="hidden">Grab <b>8 Sky Gems</b> before the island crumbles!</div>
 
   <aside id="achievements">
     <div id="ach-header"><span>ACHIEVEMENTS</span><b id="ach-count">0 / 5</b></div>
@@ -40,6 +42,8 @@
 
   <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
 
+  <div id="floating" aria-hidden="true"></div>
+
   <div id="toasts"></div>
 
   <div id="bottom-bar">
@@ -55,7 +59,8 @@
   <div class="title-inner">
     <p class="kicker">A FLOATING WORLD THAT WILL NOT HOLD STILL</p>
     <h1>CRUMBLE<br><span>ISLE</span></h1>
-    <p class="story">A last island drifts above the endless sky, and every twenty seconds the rim cracks away. Mine the rock, bridge into the air, forge upgrades from crystal shards, and gather the Sky Gems before the ground is gone.</p>
+    <p class="objective">Grab <b>8 Sky Gems</b> before the island crumbles!</p>
+    <p class="story">A last island drifts above the endless sky, and the rim keeps cracking away. Mine the rock, bridge into the air, forge upgrades from crystal shards, and gather the Sky Gems before the ground is gone.</p>
     <div class="controls-grid">
       <div><b>WASD</b><span>move</span></div>
       <div><b>Mouse</b><span>look</span></div>
@@ -101,8 +106,8 @@
 <div id="win" class="screen hidden">
   <div class="panel result">
     <p class="kicker">THE SKY IS YOURS</p>
-    <h2>ALL GEMS GATHERED</h2>
-    <p class="result-line">You pulled <b id="win-gems">8</b> Sky Gems out of a falling world.</p>
+    <h2 id="win-title">ISLE SAVED<span class="win-gems"><b id="win-gems">8</b>/8 GEMS</span></h2>
+    <p class="result-line">You pulled every Sky Gem out of a falling world.</p>
     <div class="score-row">
       <div><span id="win-score">0</span><small>FINAL SCORE</small></div>
       <div><span id="win-time">0:00</span><small>TIME</small></div>

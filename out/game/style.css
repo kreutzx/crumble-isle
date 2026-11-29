@@ -113,8 +113,108 @@ html, body {
 #stat-gems { color: var(--gem); }
 #stat-shards { color: var(--shard); }
 #stat-score { color: var(--cream); }
-#stat-integrity { color: var(--moss); }
+#stat-integrity { color: var(--moss); min-width: 150px; }
 #stat-integrity.low { color: var(--danger); animation: pulse 0.9s infinite; }
+
+#integrity-track {
+  display: block;
+  width: 100%;
+  flex-basis: 100%;
+  height: 11px;
+  margin-top: 6px;
+  border-radius: 5px;
+  background: rgba(8, 26, 36, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  overflow: hidden;
+}
+
+#integrity-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #b9e58b, #7fd45e);
+  box-shadow: 0 0 10px rgba(127, 212, 94, 0.6);
+  transition: width 0.45s ease, background 0.3s ease;
+}
+
+#stat-integrity.low #integrity-track { border-color: rgba(255, 122, 92, 0.7); }
+#stat-integrity.low #integrity-fill {
+  background: linear-gradient(90deg, #ffb347, #ff5c3c);
+  box-shadow: 0 0 12px rgba(255, 92, 60, 0.8);
+}
+
+#gem-pips {
+  display: flex;
+  flex-basis: 100%;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+#gem-pips .pip {
+  width: 12px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  clip-path: polygon(50% 0, 100% 34%, 82% 100%, 18% 100%, 0 34%);
+  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+#gem-pips .pip.filled {
+  background: linear-gradient(150deg, #eafffb 0%, var(--gem) 42%, #27b7ad 100%);
+  border-color: #d8fff6;
+  box-shadow: 0 0 9px rgba(111, 247, 220, 0.9);
+  transform: scale(1.06);
+}
+
+#run-objective {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-radius: 12px;
+  background: rgba(7, 24, 33, 0.82);
+  border: 1px solid rgba(111, 247, 220, 0.55);
+  box-shadow: 0 0 26px rgba(111, 247, 220, 0.3), 0 8px 24px rgba(4, 20, 28, 0.4);
+  color: var(--cream);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  animation: objective-in 0.5s ease-out;
+}
+
+#run-objective b { color: var(--gem); text-shadow: 0 0 14px rgba(111, 247, 220, 0.8); }
+
+#run-objective.fade { animation: objective-out 0.9s ease-in forwards; }
+
+#floating {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.float-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  color: #eafffb;
+  text-shadow:
+    0 0 16px rgba(111, 247, 220, 0.95),
+    0 0 34px rgba(54, 219, 196, 0.7),
+    0 3px 6px rgba(2, 30, 30, 0.85);
+  animation: float-up 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  white-space: nowrap;
+}
+
+.float-text.hold {
+  animation: none;
+  transform: translate(-50%, -150%);
+}
 
 #stat-gems, #stat-shards { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
 #stat-gems .stat-label, #stat-shards .stat-label { flex-basis: 100%; margin-top: 0; }
@@ -523,6 +623,26 @@ h1 span {
   text-shadow: 0 6px 0 rgba(24, 70, 33, 0.7), 0 0 46px rgba(127, 212, 94, 0.4);
 }
 
+.objective {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 10px 18px;
+  border-radius: 11px;
+  background: rgba(8, 34, 42, 0.78);
+  border: 1px solid rgba(111, 247, 220, 0.6);
+  box-shadow: 0 0 24px rgba(111, 247, 220, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: clamp(15px, 1.55vw, 21px);
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #f2fffb;
+  text-shadow: 0 2px 8px rgba(2, 20, 24, 0.7);
+}
+
+.objective b {
+  color: var(--gem);
+  text-shadow: 0 0 16px rgba(111, 247, 220, 0.9);
+}
+
 .story {
   margin: 0 0 18px;
   max-width: 520px;
@@ -623,10 +743,15 @@ h1 span {
 
 #best-row span {
   display: block;
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 900;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 16px rgba(255, 209, 102, 0.5);
+}
+
+#best-row div {
+  background: rgba(10, 34, 44, 0.72);
 }
 
 #best-row small {
@@ -681,6 +806,23 @@ h3 {
 
 .result .kicker { color: var(--gold); }
 .result-line { margin: 0 0 18px; font-size: 14px; opacity: 0.84; }
+
+#win-title { margin-bottom: 6px; }
+
+.win-gems {
+  display: block;
+  margin-top: 8px;
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: 1px;
+  color: var(--gold);
+  text-shadow: 0 0 30px rgba(255, 209, 102, 0.65), 0 4px 0 rgba(90, 54, 0, 0.5);
+}
+
+.win-gems b { font-size: 1.16em; }
+
+.score-row span { color: var(--gem); }
+.score-row div:first-child span { color: var(--gold); font-size: 30px; }
+.score-row div:first-child small { color: var(--gold); opacity: 0.8; }
 
 .run-stats, .score-row {
   display: flex;
@@ -882,6 +1024,23 @@ h3 {
   50% { opacity: 0.45; }
 }
 
+@keyframes objective-in {
+  from { opacity: 0; transform: translate(-50%, -10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes objective-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, -12px); }
+}
+
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, -10%) scale(0.7); }
+  18% { opacity: 1; transform: translate(-50%, -55%) scale(1.12); }
+  55% { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(0.92); }
+}
+
 @keyframes heart-beat {
   0%, 100% { transform: scale(1); }
   40% { transform: scale(1.16); }
@@ -913,6 +1072,8 @@ h3 {
   .stat { min-width: 66px; padding: 6px 9px; font-size: 18px; }
   #achievements { display: none; }
   #crumble-meter { width: 210px; top: 14px; }
+  #run-objective { top: 96px; font-size: 12px; padding: 7px 12px; white-space: normal; width: 74vw; text-align: center; }
+  .float-text { font-size: 24px; }
   .slot { width: 44px; height: 44px; }
   .slot canvas { width: 28px; height: 28px; }
   .slot .name { display: none; }

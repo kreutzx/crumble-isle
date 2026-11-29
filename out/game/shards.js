@@ -81,13 +81,20 @@ export class Shards {
     this.list = [];
   }
 
-  reset() {
+  /**
+   * Rebuilds the starting shards. `firstGem` ({ radius, angle, y }) puts the opening gem within a
+   * short walk of the core so the first minute has a win in it; the rest drift further out.
+   */
+  reset(firstGem = null) {
     this.clear();
     this.gemsCollected = 0;
     this.spawned = 0;
     this.time = 0;
     this.rng = mulberry32(this.seed * 131 + 77);
-    for (let i = 0; i < INITIAL_SHARDS; i++) this.spawn(30 + i * 2.2);
+    for (let i = 0; i < INITIAL_SHARDS; i++) {
+      if (i === 0 && firstGem) this.spawn(firstGem.radius, firstGem.angle, firstGem.y, 0);
+      else this.spawn(30 + i * 2.2);
+    }
   }
 
   buildShard(themeIndex) {

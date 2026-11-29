@@ -20,10 +20,16 @@ export class HUD {
     this.crumbleFill = $('crumble-fill');
     this.crumbleLabel = $('crumble-label');
     this.gemCount = $('gem-count');
+    this.gemPips = $('gem-pips');
     this.shardCount = $('shard-count');
     this.scoreValue = $('score-value');
     this.integrityValue = $('integrity-value');
+    this.integrityFill = $('integrity-fill');
     this.integrityStat = $('stat-integrity');
+    this.runObjective = $('run-objective');
+    this.floating = $('floating');
+    this.objectiveTimer = null;
+    this.pipEls = [];
     this.voidWarning = $('void-warning');
     this.heartsEl = $('hearts');
     this.stormBanner = $('storm-banner');
@@ -144,12 +150,59 @@ export class HUD {
     this.heartsEl.classList.toggle('critical', n === 1);
   }
 
+  buildGemPips(goal) {
+    if (this.pipEls.length === goal) return;
+    this.gemPips.innerHTML = '';
+    this.pipEls = [];
+    for (let i = 0; i < goal; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'pip';
+      this.gemPips.appendChild(pip);
+      this.pipEls.push(pip);
+    }
+  }
+
   setStats({ gems, goal, score, integrity, shards }) {
-    this.gemCount.textContent = `${gems} / ${goal}`;
+    this.gemCount.textContent = `${gems}/${goal}`;
+    this.buildGemPips(goal);
+    for (let i = 0; i < this.pipEls.length; i++) this.pipEls[i].classList.toggle('filled', i < gems);
     if (typeof shards === 'number') this.shardCount.textContent = String(shards);
     this.scoreValue.textContent = String(score);
-    this.integrityValue.textContent = `${Math.max(0, Math.round(integrity))}%`;
-    this.integrityStat.classList.toggle('low', integrity <= 34);
+    const pct = Math.max(0, Math.min(100, integrity));
+    this.integrityValue.textContent = `${Math.round(pct)}%`;
+    this.integrityFill.style.width = `${pct}%`;
+    this.integrityStat.classList.toggle('low', pct <= 34);
+  }
+
+  // The one-line goal, repeated at the top of a run so the twist is impossible to miss.
+  showRunObjective(duration = 9000) {
+    if (this.objectiveTimer) clearTimeout(this.objectiveTimer);
+    this.runObjective.classList.remove('hidden', 'fade');
+    this.objectiveTimer = setTimeout(() => {
+      this.runObjective.classList.add('fade');
+      this.objectiveTimer = setTimeout(() => {
+        this.runObjective.classList.add('hidden');
+        this.objectiveTimer = null;
+      }, 950);
+    }, duration);
+  }
+
+  hideRunObjective() {
+    if (this.objectiveTimer) clearTimeout(this.objectiveTimer);
+    this.objectiveTimer = null;
+    this.runObjective.classList.add('hidden');
+  }
+
+  /** A world-anchored label that rises and fades, like the +1 GEM on a pickup. */
+  floatText(text, x, y, { kind = '', hold = false } = {}) {
+    const el = document.createElement('div');
+    el.className = `float-text ${kind} ${hold ? 'hold' : ''}`.trim();
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.floating.appendChild(el);
+    if (!hold) setTimeout(() => el.remove(), 1600);
+    return el;
   }
 
   setShards(n) {
@@ -333,6 +386,10 @@ export class HUD {
   }
 
   // ------------------------------------------------------------ toasts
+
+  clearToasts() {
+    this.toastsEl.innerHTML = '';
+  }
 
   toast(text, kind = '', duration = 2000) {
     const el = document.createElement('div');

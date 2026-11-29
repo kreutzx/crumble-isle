@@ -1,9 +1,9 @@
 // Boot and game loop for Crumble Isle. Builds the renderer, sky, lights, clouds and Sky Forge,
 // wires the world, player, crumble system, gem shards, void wisps, particles, audio and HUD
-// together, and stages the screenshot scenes requested with ?shot=title|bridge|gem|forge&seed=N.
+// together, and stages the screenshot scenes requested with ?shot=title|twist|gem|win&seed=N.
 import * as THREE from 'three';
-import { makeAtlas, BLOCKS, HOTBAR, CRACK_TILE, FORGE_TILE } from './blocks.js';
-import { World, buildBlockGeometry } from './world.js';
+import { makeAtlas, BLOCKS, HOTBAR, FORGE_TILE } from './blocks.js';
+import { World } from './world.js';
 import { Player } from './player.js';
 import { Crumble } from './crumble.js';
 import { Shards, GEM_GOAL } from './shards.js';
@@ -14,7 +14,7 @@ import { Wisps } from './wisps.js';
 
 const params = new URLSearchParams(window.location.search);
 const SHOT = params.get('shot');
-const SHOT_MODE = ['title', 'bridge', 'gem', 'forge'].includes(SHOT);
+const SHOT_MODE = ['title', 'twist', 'gem', 'win'].includes(SHOT);
 const SEED = Number.parseInt(params.get('seed') ?? '7', 10) || 7;
 
 const canvas = document.getElementById('scene');
@@ -170,7 +170,7 @@ const game = {
   wispDodges: 0,
   achievements: new Set(),
   upgrades: { pickaxe: false, glide: false, magnet: false },
-  storm: { phase: 'idle', left: 88, total: 0, dir: new THREE.Vector3(1, 0, 0), warned: false },
+  storm: { phase: 'idle', left: 126, total: 0, dir: new THREE.Vector3(1, 0, 0), warned: false },
   shake: 0,
   nearForge: false,
   shotFrames: 0,
@@ -234,16 +234,17 @@ const hud = new HUD({
 
 const crumble = new Crumble(scene, world, atlas, audio, {
   onWarning: () => {
+    addShake(0.34);
     hud.toast('The rim is cracking — mind your footing!', 'warn', 2600);
   },
   onDrop: (blocks) => {
-    addShake(1);
-    particles.collapse(blocks, ['#d8cfc2', '#a89c8a', '#9fd4ff']);
+    addShake(1.6);
+    particles.collapse(blocks, ['#d8cfc2', '#a89c8a', '#9fd4ff', '#ffb066']);
   },
   onRingFallen: (ring, count) => {
     if (game.state !== 'play' && !SHOT_MODE) return;
     shards.spawn();
-    wisps.maxActive = Math.min(4, 2 + Math.floor(game.gems / 2));
+    wisps.maxActive = wispCap();
     hud.toast('The rim fell away. A new gem shard drifts further out.', '', 2600);
     if (crumble.integrity() <= 32 && !game.lowWarned) {
       game.lowWarned = true;
@@ -272,6 +273,13 @@ const wisps = new Wisps(scene, particles, {
     checkAchievements();
   },
 });
+
+// Wisps stay out of the opening minute: the first two gems are a clean island run, and only then
+// do the void's residents start drifting in.
+function wispCap() {
+  if (game.gems < 2) return 0;
+  return Math.min(4, 2 + Math.floor((game.gems - 2) / 2));
+}
 
 // ---------------------------------------------------------------- the Sky Forge prop
 
@@ -503,6 +511,30 @@ function safeSpawn() {
 
 let respawnPoint = new THREE.Vector3(3.5, 12, 3.5);
 
+/**
+ * Where the opening Sky Gem waits: just past the rim, at rim height, in a direction with solid
+ * ground at the edge. A short walk and a hop gets the player their first gem inside 15 seconds.
+ */
+function firstGemSpot() {
+  for (let i = 0; i < 32; i++) {
+    const angle = (i / 32) * Math.PI * 2 + 0.2;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    let rim = 0;
+    let top = null;
+    for (let r = 24; r >= 8; r--) {
+      const t = world.topAt(Math.round(dx * r), Math.round(dz * r));
+      if (t !== null) {
+        rim = r;
+        top = t;
+        break;
+      }
+    }
+    if (top !== null && top >= 2) return { radius: rim + 2.2, angle, y: top + 0.9 };
+  }
+  return null;
+}
+
 function resetWorld() {
   world.generate(SEED);
   placeForge();
@@ -510,9 +542,10 @@ function resetWorld() {
   player.spawn(respawnPoint);
   player.enabled = false;
   player.glideUnlocked = false;
-  shards.reset();
+  shards.reset(firstGemSpot());
   crumble.reset();
   wisps.reset();
+  wisps.maxActive = 0;
   particles.clear();
   updateLanternLights();
   game.gems = 0;
@@ -527,7 +560,7 @@ function resetWorld() {
   game.wispDodges = 0;
   game.achievements.clear();
   game.upgrades = { pickaxe: false, glide: false, magnet: false };
-  game.storm = { phase: 'idle', left: 88, total: 0, dir: new THREE.Vector3(1, 0, 0), warned: false };
+  game.storm = { phase: 'idle', left: 126, total: 0, dir: new THREE.Vector3(1, 0, 0), warned: false };
   game.shake = 0;
   game.nearForge = false;
   resetInventory();
@@ -538,6 +571,8 @@ function resetWorld() {
   hud.setStorm(null);
   hud.setForgePrompt(false);
   hud.setGliding(false);
+  hud.hideRunObjective();
+  hud.setStats({ gems: 0, goal: GEM_GOAL, score: 0, integrity: crumble.integrity(), shards: 0 });
   hud.buildHotbar(atlas, inventory, game.selected);
 }
 
@@ -563,7 +598,9 @@ function startGame({ reset = true, lock = true } = {}) {
   player.enabled = true;
   hud.hideAllScreens();
   hud.showHud(true);
-  hud.setCrumble(1, false, 20);
+  hud.setCrumble(1, false, crumble.period);
+  hud.setStats({ gems: game.gems, goal: GEM_GOAL, score: scoreNow(), integrity: crumble.integrity(), shards: game.shards });
+  hud.showRunObjective(9500);
   applySettings(false);
   audio.ensure();
   audio.startMusic();
@@ -948,6 +985,20 @@ function stormHudState() {
 
 // ---------------------------------------------------------------- gem collection / falls
 
+/** Projects a world point into CSS pixels for the floating pickup label. */
+function screenSpot(worldPos) {
+  // The camera matrices are only refreshed at render time, so make sure a pickup that happens
+  // between frames still projects to the right pixel.
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  const v = worldPos.clone().project(camera);
+  return {
+    x: (v.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    visible: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1,
+  };
+}
+
 function handleGemCollect() {
   const picked = shards.collect(camera.position);
   if (picked.length === 0) return;
@@ -955,21 +1006,25 @@ function handleGemCollect() {
   for (const pos of picked) {
     particles.burst(pos, {
       colors: ['#b8fff2', '#7df6e1', '#ffffff', '#ffd166'],
-      count: 44,
-      speed: [1.2, 4.4],
-      life: [0.5, 1.4],
-      size: [0.1, 0.28],
+      count: 52,
+      speed: [1.2, 4.6],
+      life: [0.5, 1.5],
+      size: [0.1, 0.3],
       up: 1,
       gravity: -2.4,
       radius: 0.35,
     });
+    const spot = screenSpot(pos);
+    if (spot.visible) hud.floatText('+1 GEM', spot.x, spot.y);
   }
   audio.gem();
-  addShake(0.22);
-  hud.toast(`Sky Gem collected! ${game.gems} / ${GEM_GOAL}`, 'gem', 2400);
-  // Every second gem shortens the rumble interval, 20s down to the 12s floor.
-  crumble.setPeriod(20 - Math.floor(game.gems / 2) * 2);
-  wisps.maxActive = Math.min(4, 2 + Math.floor(game.gems / 2));
+  addShake(0.24);
+  hud.toast(`Sky Gem collected! ${game.gems}/${GEM_GOAL}`, 'gem', 2400);
+  // The first two gems are a grace period at 30s per rumble; after that the interval tightens along
+  // the original 20s-to-12s curve.
+  if (game.gems >= 2) crumble.setPeriod(20 - (Math.floor(game.gems / 2) - 1) * 2);
+  if (game.gems === 2) wisps.spawnTimer = 4;
+  wisps.maxActive = wispCap();
   unlockAchievement('first-gem');
   if (game.gems >= 1) checkAchievements();
   if (game.gems >= GEM_GOAL) winGame();
@@ -1016,11 +1071,44 @@ function setShotStats({ gems, placed, shards, elapsed, hearts, integrity }) {
   hud.setStats({ gems, goal: GEM_GOAL, score: scoreNow(), integrity, shards });
 }
 
-function findEdgeX(z = 0) {
-  for (let x = 27; x >= 16; x--) {
-    if (world.topAt(x, z) !== null) return x;
+/** The outermost solid column in a direction, with its walkable top. */
+function rimPointAt(angle) {
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  for (let r = 24; r >= 1; r--) {
+    const x = Math.round(dx * r);
+    const z = Math.round(dz * r);
+    const top = world.topAt(x, z);
+    if (top !== null) return { x, z, top, r, dx, dz };
   }
-  return 22;
+  return null;
+}
+
+/** Lets the island genuinely fall away, ring by ring, the way a played run does. */
+function dropRings(count) {
+  for (let i = 0; i < count; i++) {
+    if (world.maxRing() < 0) break;
+    crumble.startWarning();
+    crumble.drop();
+  }
+}
+
+/** Lays a plank walkway out from the rim; returns the last plank's coordinates. */
+function buildBridge(rim, length) {
+  // Two planks wide, offset along the nearest grid perpendicular, so the walkway reads as solid.
+  const px = Math.abs(rim.dx) >= Math.abs(rim.dz) ? 0 : 1;
+  const pz = px === 0 ? 1 : 0;
+  let end = { x: rim.x, z: rim.z };
+  for (let i = 1; i <= length; i++) {
+    const x = Math.round(rim.x + rim.dx * i);
+    const z = Math.round(rim.z + rim.dz * i);
+    world.setRaw(x, rim.top, z, 7);
+    world.setRaw(x + px, rim.top, z + pz, 7);
+    end = { x, z };
+  }
+  world.rebuildAll();
+  updateLanternLights();
+  return end;
 }
 
 function spawnShotShard(x, z, rootY, theme) {
@@ -1032,67 +1120,78 @@ function spawnShotShard(x, z, rootY, theme) {
   return shards.spawn(dist, angle, rootY, theme);
 }
 
-function stageBridge() {
+/**
+ * THE TWIST: the outer ring already cracked open and half fallen, molten seams glowing, a plank
+ * bridge reaching toward a frost shard, three gems banked and the island well under half integrity.
+ */
+function stageTwist() {
   startGame({ reset: true, lock: false });
-  const edgeX = findEdgeX(0);
-  const baseY = world.topAt(edgeX, 0) ?? 3;
+  hud.hideRunObjective();
+  dropRings(7);
 
-  // Crack the island's own outermost ring BEFORE the bridge exists, otherwise the new planks
-  // become the "outermost ring" and the rim never gets its fracture overlay.
-  crumble.timer = 0;
-  crumble.startWarning();
-  crumble.warningLeft = 8;
+  const rim = rimPointAt(0.35);
+  const baseY = rim.top;
 
-  // Main bridge out from the rim, then an L-shaped branch toward a frost shard.
-  for (let x = edgeX; x <= edgeX + 8; x++) {
-    world.setRaw(x, baseY, 0, 7);
-    world.setRaw(x, baseY, 1, 7);
-  }
-  for (let z = 2; z <= 10; z++) {
-    world.setRaw(edgeX + 7, baseY, z, 7);
-    world.setRaw(edgeX + 8, baseY, z, 7);
-  }
+  // Snap away half of what is left of the rim, so it already looks half fallen before the warning.
+  // The gap is a contiguous section beside the bridge, with a few lone blocks left standing.
+  const rimBlocks = world.ringBlocks(world.maxRing()).filter((b) => b.id !== 7);
+  const tangent = (b) => (b.x - rim.x) * -rim.dz + (b.z - rim.z) * rim.dx;
+  const broken = rimBlocks.filter((b) => {
+    const t = tangent(b);
+    return t > 2 && t < 9 && Math.abs((b.x + b.z) % 3) !== 0;
+  });
+  for (const b of broken) world.remove(b.x, b.y, b.z);
   world.rebuildAll();
-  updateLanternLights();
 
-  const shard = spawnShotShard(edgeX + 7.6, 13.0, baseY + 1.35, 0);
+  // Crack the remaining rim BEFORE any planks exist, so the bridge never becomes "the outer ring".
+  crumble.startWarning();
+  crumble.warningLeft = 8.4;
+  crumble.crackMaterial.opacity = 1;
+
+  buildBridge(rim, 6);
+  const shard = spawnShotShard(
+    rim.x + rim.dx * 8 - rim.dz * 2.6,
+    rim.z + rim.dz * 8 + rim.dx * 2.6,
+    baseY + 0.8,
+    0,
+  );
   if (shard) shard.root.updateMatrixWorld(true);
 
-  player.pos.set(edgeX + 7.5, baseY + 1.002, 4.4);
+  // Stand just inside the broken rim and look out along the bridge: the glowing fracture fills
+  // the lower frame, the bridge crosses the void and the shard waits beyond it.
+  const camX = Math.round(rim.x - rim.dx * 5 - rim.dz * 4);
+  const camZ = Math.round(rim.z - rim.dz * 5 + rim.dx * 4);
+  const camTop = world.topAt(camX, camZ) ?? baseY;
+  player.pos.set(camX + 0.5, camTop + 2.2, camZ + 0.5);
   player.vel.set(0, 0, 0);
-  lookAtPoint(edgeX + 5.6, baseY + 2.5, 14.5);
+  lookAtPoint(rim.x + rim.dx * 4 + rim.dz * 3, baseY + 0.3, rim.z + rim.dz * 4 - rim.dx * 3);
 
-  // A second, slightly thicker overlay on the rim the camera can actually see, plus a shelf of
-  // debris knocked loose so the collapse reads in the frame. Player-built planks are excluded.
-  const visibleCrack = (crumble.cracked ?? []).filter((b) => b.z > 4 && b.z < 22 && b.x > 8 && b.id !== 7);
-  if (visibleCrack.length > 0) {
-    // A second, slightly thicker overlay on the rim the camera can actually see.
-    const geometry = buildBlockGeometry(visibleCrack, atlas, {
-      allFaces: true,
-      tile: CRACK_TILE,
-      inflate: 0.02,
-    });
-    const overlay = new THREE.Mesh(geometry, crumble.crackMaterial);
-    overlay.renderOrder = 4;
-    scene.add(overlay);
-    game.shotCrack = overlay;
-    crumble.spawnDebris(visibleCrack.slice(0, 220));
-    crumble.updateDebris(0.24);
-    particles.collapse(visibleCrack, ['#e1d7c6', '#b3a591', '#cfe6ff']);
+  // Blocks caught mid-fall, plus a shower of molten embers off the glowing seams.
+  crumble.spawnDebris(broken.slice(0, 260));
+  crumble.updateDebris(0.2);
+  for (let i = 0; i < crumble.debris.length; i += 5) {
+    const piece = crumble.debris[i];
+    piece.pos.x += rim.dx * (1 + Math.random() * 3) - rim.dz * (Math.random() * 2 - 1);
+    piece.pos.z += rim.dz * (1 + Math.random() * 3) + rim.dx * (Math.random() * 2 - 1);
+    piece.pos.y += 1.5 + Math.random() * 4;
   }
-  for (let i = 0; i < 10; i++) {
+  crumble.updateDebris(0.01);
+  particles.collapse(broken, ['#e1d7c6', '#b3a591', '#ffb066']);
+  for (const b of crumble.cracked) {
+    if (Math.random() < 0.45) continue;
     particles.burst(
-      { x: edgeX - 2 + Math.random() * 4, y: baseY - 1 - Math.random() * 2, z: 5 + Math.random() * 12 },
+      { x: b.x + 0.5, y: b.y + 1, z: b.z + 0.5 },
       {
-        colors: ['#efe6d4', '#c6b9a3', '#9fd4ff'],
-        count: 7,
-        speed: [0.4, 1.8],
-        life: [2.0, 4.2],
-        size: [0.16, 0.42],
-        up: 0.4,
-        gravity: -0.6,
-        drag: 0.6,
-        radius: 0.8,
+        colors: ['#ffd166', '#ff8a2a', '#ff5c14', '#ffe6a0'],
+        count: 2,
+        speed: [0.15, 1.1],
+        life: [2.4, 4.2],
+        size: [0.08, 0.22],
+        up: 1.2,
+        gravity: 0.35,
+        drag: 0.5,
+        radius: 0.45,
+        fade: 0.9,
       },
     );
   }
@@ -1102,61 +1201,63 @@ function stageBridge() {
   game.achievements = new Set(['first-gem', 'bridge-builder']);
   hud.setAchievements(achievementList());
   hud.buildHotbar(atlas, inventory, game.selected);
-  setShotStats({ gems: 3, placed: 26, shards: 14, elapsed: 58, hearts: 2, integrity: crumble.integrity() });
-  hud.setCrumble(1, true, 8);
+  setShotStats({ gems: 3, placed: 28, shards: 16, elapsed: 82, hearts: 2, integrity: crumble.integrity() });
+  hud.setCrumble(1, true, 8.4);
+  hud.clearToasts();
   hud.toast('The rim is cracking — keep building!', 'warn', 9000);
 }
 
+/** A gem caught mid-pickup: burst, "+1 GEM" label and a wisp drifting into frame. */
 function stageGem() {
   startGame({ reset: true, lock: false });
-  const edgeX = findEdgeX(0);
-  const baseY = world.topAt(edgeX, 0) ?? 3;
-  for (let x = edgeX; x <= edgeX + 4; x++) {
-    world.setRaw(x, baseY, 0, 7);
-    world.setRaw(x, baseY, 1, 7);
-  }
-  world.rebuildAll();
-  updateLanternLights();
+  hud.hideRunObjective();
+  dropRings(1);
 
-  const shard = spawnShotShard(edgeX + 7.4, 0, baseY + 0.55, 2);
+  const rim = rimPointAt(0.35);
+  const end = buildBridge(rim, 4);
+  const shard = spawnShotShard(end.x + rim.dx * 1.5, end.z + rim.dz * 1.5, rim.top + 0.7, 2);
   if (shard) shard.root.updateMatrixWorld(true);
-  const gem = shard ? shards.gemPosition(shard).clone() : new THREE.Vector3(edgeX + 7.4, baseY + 2.1, 0);
+  const gem = shard
+    ? shards.gemPosition(shard).clone()
+    : new THREE.Vector3(end.x + rim.dx, rim.top + 2.3, end.z + rim.dz);
 
-  player.pos.set(edgeX + 2.2, baseY + 1.002, 0.5);
+  player.pos.set(end.x - rim.dx * 3, rim.top + 1.02, end.z - rim.dz * 3);
   player.vel.set(0, 0, 0);
-  lookAtPoint(gem.x, gem.y - 0.2, gem.z);
+  lookAtPoint(gem.x, gem.y - 0.15, gem.z);
 
   // Sparkles caught mid-burst around the gem.
   particles.burst(gem, {
-    colors: ['#efe6ff', '#c9b3ff', '#ffffff', '#ffd166'],
-    count: 80,
-    speed: [0.5, 2.2],
-    life: [1.6, 3.8],
-    size: [0.1, 0.3],
-    up: 0.5,
+    colors: ['#b8fff2', '#7df6e1', '#ffffff', '#ffd166'],
+    count: 130,
+    speed: [0.7, 3.2],
+    life: [2.2, 4.6],
+    size: [0.1, 0.32],
+    up: 0.55,
     gravity: -0.5,
-    drag: 0.35,
-    radius: 0.6,
+    drag: 0.4,
+    radius: 0.5,
   });
   for (let i = 0; i < 5; i++) {
-    particles.burst({ x: gem.x, y: gem.y, z: gem.z }, {
-      colors: ['#b8fff2', '#ffffff'],
+    particles.burst(gem, {
+      colors: ['#ffe6a0', '#ffffff', '#ffd166'],
       count: 8,
       speed: [0.2, 1.2],
-      life: [2.2, 3.6],
+      life: [2.6, 4.2],
       size: [0.07, 0.18],
-      up: 0.8,
+      up: 0.9,
       gravity: -0.2,
       drag: 0.4,
-      radius: 0.9,
+      radius: 1,
     });
   }
 
-  // A wisp hovers off to the right, close enough to feel like a threat.
+  const spot = screenSpot(gem);
+  hud.floatText('+1 GEM', spot.x, spot.y - 46, { hold: true });
+
+  // One wisp slides in from the side, close enough to be part of the moment.
   wisps.reset();
-  wisps.maxActive = 3;
-  wisps.spawnAt(new THREE.Vector3(edgeX + 9.6, baseY + 2.7, 2.4));
-  wisps.spawnAt(new THREE.Vector3(edgeX + 8.4, baseY + 3.4, -2.8));
+  wisps.maxActive = 0;
+  wisps.spawnAt(new THREE.Vector3(gem.x + rim.dx * 1.2 - rim.dz * 3.4, gem.y + 1.5, gem.z + rim.dz * 1.2 + rim.dx * 3.4));
 
   Object.assign(inventory, { 1: 2, 2: 5, 3: 12, 4: 1, 5: 2, 6: 0, 7: 11, 8: 3, 9: 1 });
   game.selected = 6;
@@ -1164,53 +1265,42 @@ function stageGem() {
   game.achievements = new Set(['first-gem', 'bridge-builder', 'rich']);
   hud.setAchievements(achievementList());
   hud.buildHotbar(atlas, inventory, game.selected);
-  setShotStats({ gems: 4, placed: 34, shards: 19, elapsed: 74, hearts: 3, integrity: crumble.integrity() });
+  setShotStats({ gems: 4, placed: 26, shards: 15, elapsed: 68, hearts: 3, integrity: crumble.integrity() });
+  crumble.setPeriod(18);
   crumble.timer = 9.4;
   hud.setCrumble(crumble.periodFraction(), false, crumble.timer);
-  hud.toast('Sky Gem collected! 4 / 8', 'gem', 9000);
+  hud.clearToasts();
+  hud.toast('Sky Gem collected! 4/8', 'gem', 9000);
 }
 
-function stageForge() {
+/** The win screen with a full run's stats. */
+function stageWin() {
   startGame({ reset: true, lock: false });
-  // Hover the camera just above the slope so the forge crystal clears the central hill.
-  player.pos.set(7.5, forgePos.y + 0.8, 7.5);
+  hud.hideRunObjective();
+  // A hero view of the isle behind the result panel.
+  player.pos.set(27, 19, 27);
   player.vel.set(0, 0, 0);
-  // Angle the view well past the forge so the lit station sits clear of the open panel.
-  lookAtPoint(forgePos.x - 18, forgePos.y + 2.0, forgePos.z + 3.0);
-
-  Object.assign(inventory, { 1: 5, 2: 8, 3: 15, 4: 3, 5: 4, 6: 2, 7: 13, 8: 6, 9: 2 });
+  lookAtPoint(0, 4, 0);
+  Object.assign(inventory, { 1: 3, 2: 4, 3: 7, 4: 2, 5: 2, 6: 1, 7: 12, 8: 4, 9: 2 });
   game.selected = 6;
-  game.upgrades.glide = true;
-  game.achievements = new Set(['first-gem', 'bridge-builder']);
+  game.upgrades = { pickaxe: true, glide: true, magnet: false };
+  game.achievements = new Set(['first-gem', 'bridge-builder', 'survivor', 'rich']);
   hud.setAchievements(achievementList());
   hud.buildHotbar(atlas, inventory, game.selected);
-  setShotStats({ gems: 3, placed: 41, shards: 21, elapsed: 96, hearts: 2, integrity: crumble.integrity() });
-  crumble.timer = 6.2;
-  hud.setCrumble(crumble.periodFraction(), false, crumble.timer);
-  hud.showForge(forgeState(), game.shards);
-  player.enabled = false;
-  particles.burst({ x: forgePos.x, y: forgePos.y + 1.9, z: forgePos.z }, {
-    colors: ['#ffd166', '#fff3cd', '#b9a6ff'],
-    count: 30,
-    speed: [0.3, 1.6],
-    life: [1.8, 3.6],
-    size: [0.08, 0.22],
-    up: 1,
-    gravity: -0.3,
-    radius: 0.6,
-  });
+  setShotStats({ gems: GEM_GOAL, placed: 63, shards: 27, elapsed: 236, hearts: 2, integrity: 25 });
+  winGame();
 }
 
 function stageShot() {
   if (SHOT === 'title') {
     hud.showTitle();
     hud.setBest({ score: game.best.score, time: game.best.time ? timeText(game.best.time) : '' });
-  } else if (SHOT === 'bridge') {
-    stageBridge();
+  } else if (SHOT === 'twist') {
+    stageTwist();
   } else if (SHOT === 'gem') {
     stageGem();
-  } else if (SHOT === 'forge') {
-    stageForge();
+  } else if (SHOT === 'win') {
+    stageWin();
   }
   hud.ready();
 }
@@ -1326,6 +1416,26 @@ function animate() {
           return;
         }
         crumble.update(dt);
+        if (crumble.phase === 'warning' && crumble.cracked.length > 0) {
+          // Embers cough out of the molten seams while the rim is about to give way.
+          for (let i = 0; i < 2; i++) {
+            const b = crumble.cracked[Math.floor(Math.random() * crumble.cracked.length)];
+            particles.emit(
+              { x: b.x + Math.random(), y: b.y + Math.random(), z: b.z + Math.random() },
+              {
+                colors: ['#ffd166', '#ff8a2a', '#ff5c14'],
+                speed: [0.1, 0.9],
+                life: [0.5, 1.2],
+                size: [0.05, 0.14],
+                up: 1.3,
+                gravity: 0.5,
+                drag: 0.5,
+                radius: 0.35,
+                fade: 0.9,
+              },
+            );
+          }
+        }
         updateStorm(dt);
 
         if (actionCooldown > 0) actionCooldown -= dt;

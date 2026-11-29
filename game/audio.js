@@ -11,6 +11,9 @@ export class SoundFX {
     this.beat = 0;
     this.nextNote = 0;
     this.muted = false;
+    this.volume = 0.75;
+    this.pad = null;
+    this.hum = null;
   }
 
   ensure() {
@@ -22,7 +25,7 @@ export class SoundFX {
     if (!Ctx) return false;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.55;
+    this.master.gain.value = this.muted ? 0 : 0.55 * this.volume;
     this.master.connect(this.ctx.destination);
     this.musicGain = this.ctx.createGain();
     this.musicGain.gain.value = 0.09;
@@ -38,7 +41,13 @@ export class SoundFX {
 
   setMuted(muted) {
     this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : 0.55;
+    if (this.master) this.master.gain.value = muted ? 0 : 0.55 * this.volume;
+  }
+
+  /** Master volume, 0..1, applied on top of the muted switch. */
+  setVolume(volume) {
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.55 * this.volume;
   }
 
   tone({ freq, dur = 0.2, type = 'sine', gain = 0.2, slide = null, delay = 0, dest = null, attack = 0.005 }) {
@@ -115,6 +124,36 @@ export class SoundFX {
     this.noiseBurst({ dur: 1.1, gain: 0.16, filter: 'lowpass', freq: 320, freqEnd: 90, delay: 0.08 });
   }
 
+  heart() {
+    if (!this.ensure()) return;
+    this.tone({ freq: 132, slide: 58, dur: 0.34, type: 'triangle', gain: 0.26 });
+    this.tone({ freq: 66, slide: 40, dur: 0.42, type: 'sine', gain: 0.2 });
+    this.noiseBurst({ dur: 0.2, gain: 0.16, filter: 'lowpass', freq: 420, freqEnd: 120 });
+  }
+
+  storm() {
+    if (!this.ensure()) return;
+    this.noiseBurst({ dur: 0.9, gain: 0.16, filter: 'highpass', freq: 500, freqEnd: 1400, q: 0.7 });
+    this.noiseBurst({ dur: 3.2, gain: 0.3, filter: 'bandpass', freq: 420, freqEnd: 1500, q: 1.1, delay: 0.3 });
+    this.tone({ freq: 108, slide: 74, dur: 2.8, type: 'sine', gain: 0.09, attack: 0.4 });
+  }
+
+  forge() {
+    if (!this.ensure()) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, i) => this.tone({ freq: n, dur: 0.5, type: 'triangle', gain: 0.14, delay: i * 0.09 }));
+    this.noiseBurst({ dur: 0.5, gain: 0.1, filter: 'highpass', freq: 2600, q: 0.9 });
+  }
+
+  achievement() {
+    if (!this.ensure()) return;
+    const notes = [783.99, 1046.5, 1318.51, 1567.98];
+    notes.forEach((n, i) => {
+      this.tone({ freq: n, dur: 0.38, type: 'sine', gain: 0.12, delay: i * 0.08 });
+      this.tone({ freq: n * 2, dur: 0.24, type: 'triangle', gain: 0.03, delay: i * 0.08 });
+    });
+  }
+
   gem() {
     if (!this.ensure()) return;
     const notes = [659.25, 987.77, 1318.51, 1975.53];
@@ -146,11 +185,112 @@ export class SoundFX {
     this.noiseBurst({ dur: 2.2, gain: 0.1, filter: 'lowpass', freq: 300, freqEnd: 60, delay: 0.2 });
   }
 
+  /** A slow, detuned ambient pad that sits beneath the music and the world. */
+  startPad() {
+    if (!this.ctx || this.pad) return;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(this.master);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 620;
+    filter.Q.value = 0.6;
+    filter.connect(gain);
+    const oscillators = [
+      [65.41, 'sine', 0.5],
+      [98.0, 'triangle', 0.3],
+      [130.81, 'sine', 0.24],
+      [196.0, 'triangle', 0.12],
+    ].map(([freq, type, level], i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = freq;
+      osc.detune.value = (i - 1.5) * 5;
+      const g = this.ctx.createGain();
+      g.gain.value = level * 0.05;
+      osc.connect(g);
+      g.connect(filter);
+      osc.start();
+      return osc;
+    });
+    // A very slow swell so the pad breathes instead of sitting still.
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.055;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 260;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+    gain.gain.setTargetAtTime(0.55, this.ctx.currentTime, 2.2);
+    this.pad = { gain, filter, oscillators, lfo };
+  }
+
+  stopPad() {
+    if (!this.pad || !this.ctx) return;
+    const { gain, oscillators, lfo } = this.pad;
+    gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.35);
+    const stopAt = this.ctx.currentTime + 1.6;
+    for (const osc of oscillators) osc.stop(stopAt);
+    lfo.stop(stopAt);
+    this.pad = null;
+  }
+
+  /** Continuous wisp drone; setHum(0..1) fades it in as a wisp approaches. */
+  startHum() {
+    if (!this.ctx || this.hum) return;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(this.master);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 460;
+    filter.Q.value = 3;
+    filter.connect(gain);
+    const oscA = this.ctx.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.value = 78;
+    const oscB = this.ctx.createOscillator();
+    oscB.type = 'sine';
+    oscB.frequency.value = 117;
+    const wobble = this.ctx.createOscillator();
+    wobble.frequency.value = 5.2;
+    const wobbleGain = this.ctx.createGain();
+    wobbleGain.gain.value = 8;
+    wobble.connect(wobbleGain);
+    wobbleGain.connect(oscA.frequency);
+    oscA.connect(filter);
+    oscB.connect(filter);
+    oscA.start();
+    oscB.start();
+    wobble.start();
+    this.hum = { gain, filter, oscA, oscB, wobble };
+  }
+
+  setHum(level) {
+    if (!this.hum || !this.ctx) return;
+    const clamp = Math.max(0, Math.min(1, level));
+    this.hum.gain.gain.setTargetAtTime(clamp * clamp * 0.13, this.ctx.currentTime, 0.18);
+    this.hum.filter.frequency.setTargetAtTime(380 + clamp * 700, this.ctx.currentTime, 0.2);
+  }
+
+  stopHum() {
+    if (!this.hum || !this.ctx) return;
+    const { gain, oscA, oscB, wobble } = this.hum;
+    gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+    const stopAt = this.ctx.currentTime + 1;
+    oscA.stop(stopAt);
+    oscB.stop(stopAt);
+    wobble.stop(stopAt);
+    this.hum = null;
+  }
+
   startMusic() {
     if (!this.ensure() || this.musicTimer) return;
     this.beat = 0;
     this.nextNote = this.ctx.currentTime + 0.1;
     this.musicTimer = setInterval(() => this.scheduleMusic(), 200);
+    this.startPad();
+    this.startHum();
   }
 
   scheduleMusic() {
@@ -197,5 +337,7 @@ export class SoundFX {
   stopMusic() {
     if (this.musicTimer) clearInterval(this.musicTimer);
     this.musicTimer = null;
+    this.stopPad();
+    this.stopHum();
   }
 }

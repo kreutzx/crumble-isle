@@ -48,7 +48,12 @@ export function buildBlockGeometry(blocks, atlas, opts = {}) {
       const base0 = positions.length / 3;
       const [u0, v0, u1, v1] = atlas.uv(tileIndex);
       const uvList = [[u0, v0], [u0, v1], [u1, v1], [u1, v0]];
-      const bright = b.ore ? Math.min(1.35, face.shade * 1.3) : face.shade;
+      const block = BLOCKS[b.id];
+      const bright = block?.glow
+        ? 1.85
+        : b.ore || block?.crystal
+          ? Math.min(1.4, face.shade * 1.32)
+          : face.shade;
       for (let i = 0; i < 4; i++) {
         const c = face.corners[i];
         positions.push(
@@ -81,7 +86,9 @@ export class World {
     this.seed = seed;
     this.blocks = new Map();
     this.ore = new Set();
+    this.lanterns = new Set();
     this.chunks = new Map();
+    this.glassChunks = new Map();
     this.initialCount = 0;
     this.initialMaxRing = ISLAND_RADIUS;
     this.material = new THREE.MeshLambertMaterial({
@@ -89,6 +96,14 @@ export class World {
       vertexColors: true,
     });
     this.material.map.anisotropy = 1;
+    this.glassMaterial = new THREE.MeshLambertMaterial({
+      map: atlas.texture,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
     this.group = new THREE.Group();
     this.group.name = 'island';
     scene.add(this.group);
@@ -112,8 +127,11 @@ export class World {
     if (id === AIR) return this.remove(x, y, z);
     const k = key(x, y, z);
     this.blocks.set(k, id);
-    if (isOre) this.ore.add(k);
+    const ore = isOre || id === 10;
+    if (ore) this.ore.add(k);
     else this.ore.delete(k);
+    if (id === 9) this.lanterns.add(k);
+    else this.lanterns.delete(k);
     this.markDirty(x, z);
     return true;
   }
@@ -122,6 +140,7 @@ export class World {
     const k = key(x, y, z);
     const had = this.blocks.delete(k);
     this.ore.delete(k);
+    this.lanterns.delete(k);
     if (had) this.markDirty(x, z);
     return had;
   }
@@ -130,7 +149,18 @@ export class World {
   setRaw(x, y, z, id, isOre = false) {
     const k = key(x, y, z);
     this.blocks.set(k, id);
-    if (isOre) this.ore.add(k);
+    if (isOre || id === 10) this.ore.add(k);
+    if (id === 9) this.lanterns.add(k);
+  }
+
+  /** World positions of every placed lantern, for the light pool. */
+  lanternPositions() {
+    const out = [];
+    for (const k of this.lanterns) {
+      const [x, y, z] = k.split(',').map(Number);
+      out.push(new THREE.Vector3(x + 0.5, y + 0.55, z + 0.5));
+    }
+    return out;
   }
 
   topAt(x, z, from = 40) {
@@ -176,11 +206,17 @@ export class World {
     this.seed = seed;
     this.blocks.clear();
     this.ore.clear();
+    this.lanterns.clear();
     for (const mesh of this.chunks.values()) {
       this.group.remove(mesh);
       mesh.geometry.dispose();
     }
+    for (const mesh of this.glassChunks.values()) {
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+    }
     this.chunks.clear();
+    this.glassChunks.clear();
 
     const rng = mulberry32(seed * 7919 + 13);
     const phase = rng() * Math.PI * 2;
@@ -209,8 +245,8 @@ export class World {
           if (y === h) id = sandy ? 6 : 1;
           else if (y >= h - 2) id = sandy ? 6 : 2;
           else id = 3;
-          const ore = id === 3 && y < h - 2 && rng() < 0.014;
-          this.setRaw(x, y, z, id, ore);
+          if (id === 3 && y < h - 2 && (y >= h - 5 || y > -3) && rng() < 0.02) id = 10;
+          this.setRaw(x, y, z, id);
         }
       }
     }
@@ -227,7 +263,25 @@ export class World {
         const x = cx + Math.floor(rng() * 3) - 1;
         const y = cy + Math.floor(rng() * 3) - 1;
         const z = cz + Math.floor(rng() * 3) - 1;
-        if (this.get(x, y, z) === 3) this.setRaw(x, y, z, 3, true);
+        if (this.get(x, y, z) === 3) this.setRaw(x, y, z, 10);
+      }
+    }
+
+    // A few crystal outcrops close to the rim, so the Sky Forge is reachable before deep mining.
+    for (let c = 0; c < 5; c++) {
+      const a = rng() * Math.PI * 2;
+      const r = 7 + rng() * 12;
+      const x = Math.round(Math.cos(a) * r);
+      const z = Math.round(Math.sin(a) * r);
+      const top = this.topAt(x, z);
+      if (top === null || top < 2) continue;
+      for (let i = 0; i < 2 + Math.floor(rng() * 3); i++) {
+        const ox = x + Math.floor(rng() * 2) - 1;
+        const oz = z + Math.floor(rng() * 2) - 1;
+        const oy = this.topAt(ox, oz);
+        if (oy === null) continue;
+        const base = this.get(ox, oy, oz);
+        if (base === 1 || base === 2 || base === 3) this.setRaw(ox, oy, oz, 10);
       }
     }
 
@@ -323,6 +377,13 @@ export class World {
         this.chunks.delete(ck);
       }
     }
+    for (const [ck, mesh] of this.glassChunks) {
+      if (!byChunk.has(ck)) {
+        this.group.remove(mesh);
+        mesh.geometry.dispose();
+        this.glassChunks.delete(ck);
+      }
+    }
     for (const ck of byChunk.keys()) this.rebuildChunk(ck, byChunk.get(ck));
   }
 
@@ -336,29 +397,54 @@ export class World {
         }
       }
     }
-    const old = this.chunks.get(ck);
-    if (old) {
-      this.group.remove(old);
-      old.geometry.dispose();
-      this.chunks.delete(ck);
+    for (const set of [this.chunks, this.glassChunks]) {
+      const old = set.get(ck);
+      if (old) {
+        this.group.remove(old);
+        old.geometry.dispose();
+        set.delete(ck);
+      }
     }
     if (entries.length === 0) return;
-    const geometry = buildBlockGeometry(entries, this.atlas, {
-      solid: (x, y, z) => this.solid(x, y, z),
-    });
-    const mesh = new THREE.Mesh(geometry, this.material);
-    mesh.frustumCulled = true;
-    this.group.add(mesh);
-    this.chunks.set(ck, mesh);
+
+    const solidEntries = [];
+    const glassEntries = [];
+    for (const b of entries) {
+      if (BLOCKS[b.id]?.translucent) glassEntries.push(b);
+      else solidEntries.push(b);
+    }
+    const solidFn = (x, y, z) => {
+      const id = this.get(x, y, z);
+      return id !== AIR && !BLOCKS[id]?.translucent;
+    };
+
+    if (solidEntries.length > 0) {
+      const geometry = buildBlockGeometry(solidEntries, this.atlas, { solid: solidFn });
+      const mesh = new THREE.Mesh(geometry, this.material);
+      mesh.frustumCulled = true;
+      this.group.add(mesh);
+      this.chunks.set(ck, mesh);
+    }
+    if (glassEntries.length > 0) {
+      const geometry = buildBlockGeometry(glassEntries, this.atlas, { solid: solidFn });
+      const mesh = new THREE.Mesh(geometry, this.glassMaterial);
+      mesh.frustumCulled = true;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this.glassChunks.set(ck, mesh);
+    }
   }
 
   dispose() {
-    for (const mesh of this.chunks.values()) {
-      this.group.remove(mesh);
-      mesh.geometry.dispose();
+    for (const set of [this.chunks, this.glassChunks]) {
+      for (const mesh of set.values()) {
+        this.group.remove(mesh);
+        mesh.geometry.dispose();
+      }
+      set.clear();
     }
-    this.chunks.clear();
     this.scene.remove(this.group);
     this.material.dispose();
+    this.glassMaterial.dispose();
   }
 }

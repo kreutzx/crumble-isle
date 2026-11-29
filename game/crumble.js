@@ -6,6 +6,7 @@ import { BLOCKS, CRACK_TILE } from './blocks.js';
 import { buildBlockGeometry } from './world.js';
 
 const RUMBLE_PERIOD = 20;
+const MIN_PERIOD = 12;
 const WARNING = 3;
 const MAX_DEBRIS = 900;
 
@@ -17,6 +18,7 @@ export class Crumble {
     this.audio = audio;
     this.callbacks = callbacks;
     this.phase = 'idle';
+    this.period = RUMBLE_PERIOD;
     this.timer = RUMBLE_PERIOD;
     this.warningLeft = 0;
     this.ring = -1;
@@ -41,6 +43,7 @@ export class Crumble {
 
   reset() {
     this.phase = 'idle';
+    this.period = RUMBLE_PERIOD;
     this.timer = RUMBLE_PERIOD;
     this.warningLeft = 0;
     this.ring = -1;
@@ -51,6 +54,12 @@ export class Crumble {
     this.clearDebris();
   }
 
+  /** Shortens the interval as gems are collected (20s down to a 12s floor). */
+  setPeriod(period) {
+    this.period = Math.max(MIN_PERIOD, Math.min(RUMBLE_PERIOD, period));
+    if (this.phase === 'idle') this.timer = Math.min(this.timer, this.period);
+  }
+
   integrity() {
     if (this.totalRings <= 0) return 100;
     return Math.max(0, 100 * (1 - this.removedOriginal / this.totalRings));
@@ -58,7 +67,7 @@ export class Crumble {
 
   periodFraction() {
     if (this.phase === 'warning') return this.warningLeft / WARNING;
-    return this.timer / RUMBLE_PERIOD;
+    return this.timer / this.period;
   }
 
   clearOverlay() {
@@ -120,7 +129,8 @@ export class Crumble {
       this.removedOriginal = Math.max(this.removedOriginal, this.world.initialMaxRing - ring + 1);
     }
     this.phase = 'idle';
-    this.timer = RUMBLE_PERIOD;
+    this.timer = this.period;
+    this.callbacks.onDrop?.(blocks, ring);
     this.callbacks.onRingFallen?.(ring, blocks.length);
     if (this.integrity() <= 0 || this.world.maxRing() < 0) {
       this.callbacks.onCoreGone?.();
@@ -153,7 +163,7 @@ export class Crumble {
         life: 0,
       };
       this.debris.push(piece);
-      color.set(b.ore ? '#54e6d2' : (BLOCKS[b.id]?.color ?? '#8b8f92'));
+      color.set(b.ore || b.id === 10 ? '#54e6d2' : (BLOCKS[b.id]?.color ?? '#8b8f92'));
       mesh.setColorAt(i, color);
       pos.copy(piece.pos);
       quat.setFromEuler(piece.rot);

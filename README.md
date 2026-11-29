@@ -4,9 +4,23 @@
 [![Crumble Isle rank](https://make.fun/badge/make-minecraft-01/kreutzx/crumble-isle/rank.svg)](https://make.fun/bounty/make-minecraft-01)
 [![Crumble Isle reward](https://make.fun/badge/make-minecraft-01/kreutzx/crumble-isle/reward.svg)](https://make.fun/bounty/make-minecraft-01)
 
-Crumble Isle is a first-person voxel sandbox on a floating island in the sky, and your ground is on a clock. You mine the island's turf, loam, stone, bark, leaves and sand, place them anywhere, and hunt the Sky Gems that drift on small rock shards beyond the rim. Every twenty seconds a rumble shakes the outermost ring: the rock cracks, shudders for three seconds, then breaks away and falls into the void, so the island shrinks ring by ring toward its core. New gem shards appear further out as it goes, which means the only way to reach them is to spend what you mined on bridges and platforms built over empty air. Score is gems × 100 plus blocks placed × 5; collect all eight gems to win, and lose if you step into the void or the crumble reaches the core.
+Crumble Isle is a first-person voxel sandbox on a floating island in the sky, and your ground is on a clock. Mine turf, loam, stone, bark, leaves, sand and glowing crystal ore; build planks, glass and lanterns into bridges over the void; and hunt the Sky Gems that drift on three kinds of themed shard — frost, ember and crystal — beyond the rim.
 
-Everything here is original and made in code: the procedural block textures (turf, loam, stone, bark rings, leaves, sand, glowing crystal ore), the seeded island, the sky gradient, drifting voxel clouds and distance fog, and every sound, synthesized with WebAudio (mining thock, placement click, crack rumble, falling whoosh, gem chime, win jingle, lose tone and a quiet pentatonic music loop).
+Every twenty seconds a rumble shakes the outermost ring: the rock cracks, shudders for three seconds, then breaks away and falls into the void. Every second gem you collect shortens that interval, from 20 seconds down to 12. New gem shards appear further out as the island shrinks, so the only way to reach them is to spend what you mined on bridges and platforms built over empty air.
+
+## Systems
+
+- **Crystal shards** are a second currency. Crystal ore blocks glow in the rock and drop 3 shards each. Carry them to the **Sky Forge** at the island core (press `E` nearby) and buy a faster pickaxe, a glide cloak, or a gem magnet.
+- **Void Wisps** gather on the outer shards and drift toward you. A touch costs one of your three hearts and throws you backward; escape one and it counts as a dodge for the achievements.
+- **Storm gusts** build every ninety seconds. A warning banner and racing dust precede a three-second sideways shove that can walk you off a bridge.
+- **Falling** costs a heart and respawns you at the core. The run only ends at zero hearts, or when the crumble reaches the core.
+- **Achievements** (First Gem, Bridge Builder, Survivor, Wisp Dodger, Rich) unlock with toasts and stay listed at the top right.
+- **Best score and best time** persist in `localStorage` and appear on the title screen.
+- **Settings** cover mouse sensitivity, master volume and graphics quality (which scales particle density). A help sheet lists controls and goals.
+
+Score is gems × 100 + blocks placed × 5 + crystal shards mined × 2. Collect all eight gems to win.
+
+Everything is original and made in code: the procedural block and shard textures, the seeded island, the shifting sky dome, drifting voxel clouds, particles, the Sky Forge prop, and every sound — ambient pad, mining, placement, collapse rumble, gem chime, wisp hum, storm wind, hearts, forge and achievements — synthesized with WebAudio. Three.js is vendored locally; nothing is fetched from the network.
 
 ## Controls
 
@@ -14,10 +28,13 @@ Everything here is original and made in code: the procedural block textures (tur
 | --- | --- |
 | `W` `A` `S` `D` | Move |
 | Mouse | Look (click to lock the pointer) |
-| `Space` | Jump |
+| `Space` | Jump; hold in mid-air to glide once the cloak is forged |
 | Left click | Mine the targeted block |
 | Right click | Place the selected block |
-| `1` – `6` | Choose a hotbar block |
+| `1` – `9` | Choose a hotbar block |
+| Mouse wheel | Cycle the hotbar |
+| `E` | Open the Sky Forge when near it |
+| `H` | Help |
 | `P` / `Esc` | Pause and resume |
 
 ## How to run
@@ -28,7 +45,9 @@ Node 22.18 or later, and a desktop browser.
 node serve.ts
 ```
 
-Then open <http://localhost:8080>. The game is plain static files under `game/` — no build step, no network requests; Three.js is vendored locally as a minified module under `game/vendor/`.
+Then open <http://localhost:8080>. The game is plain static files under `game/` — no build step, no network requests.
+
+The four screenshots are real renders of staged scenes, reached with `?shot=title|bridge|gem|forge&seed=7` (see `shots.json`). Regenerate them by loading those URLs in a browser and capturing the frame.
 
 To hand in the entry:
 

@@ -1,6 +1,6 @@
 [
   { "name": "01-title.jpg", "query": "?shot=title&seed=7" },
-  { "name": "02-mining.jpg", "query": "?shot=mining&seed=7" },
-  { "name": "03-crumble.jpg", "query": "?shot=crumble&seed=7" },
-  { "name": "04-gems.jpg", "query": "?shot=gems&seed=7" }
+  { "name": "02-bridge.jpg", "query": "?shot=bridge&seed=7" },
+  { "name": "03-gem.jpg", "query": "?shot=gem&seed=7" },
+  { "name": "04-forge.jpg", "query": "?shot=forge&seed=7" }
 ]

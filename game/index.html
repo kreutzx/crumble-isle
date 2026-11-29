@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crumble Isle</title>
-<meta name="description" content="Crumble Isle: a first-person voxel sandbox on a floating island that falls away ring by ring while you mine, build outward and collect Sky Gems.">
+<meta name="description" content="Crumble Isle: a first-person voxel sandbox on a floating island that falls away ring by ring while you mine, build outward, forge upgrades and collect Sky Gems.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%232f9be0'/%3E%3Cpath d='M3 11h10l-2 2H5z' fill='%236fbf4a'/%3E%3Cpath d='M5 8h6v3H5z' fill='%238a5a35'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -15,14 +16,26 @@
 
 <div id="hud" class="hidden" aria-live="polite">
   <div id="hud-top">
+    <div id="hearts" aria-label="Hearts remaining"></div>
     <div class="stat" id="stat-gems"><span class="stat-icon gem-icon"></span><span id="gem-count">0 / 8</span><span class="stat-label">Sky Gems</span></div>
+    <div class="stat" id="stat-shards"><span class="shard-icon"></span><span id="shard-count">0</span><span class="stat-label">Shards</span></div>
     <div class="stat" id="stat-score"><span id="score-value">0</span><span class="stat-label">Score</span></div>
     <div class="stat" id="stat-integrity"><span id="integrity-value">100%</span><span class="stat-label">Island</span></div>
   </div>
 
+  <aside id="achievements">
+    <div id="ach-header"><span>ACHIEVEMENTS</span><b id="ach-count">0 / 5</b></div>
+    <ul id="ach-list"></ul>
+  </aside>
+
   <div id="crumble-meter">
     <div id="crumble-label">NEXT RUMBLE</div>
     <div id="crumble-track"><div id="crumble-fill"></div></div>
+  </div>
+
+  <div id="storm-banner" class="hidden">
+    <span id="storm-label">STORM BREWING</span>
+    <div id="storm-track"><div id="storm-fill"></div></div>
   </div>
 
   <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
@@ -30,7 +43,9 @@
   <div id="toasts"></div>
 
   <div id="bottom-bar">
+    <div id="forge-prompt" class="hidden"><b>E</b><span>SKY FORGE</span><em id="forge-prompt-shards">0 shards</em></div>
     <div id="hotbar"></div>
+    <div id="glide-indicator" class="hidden">GLIDING</div>
     <div id="void-warning" class="hidden">MIND THE VOID</div>
   </div>
 </div>
@@ -40,19 +55,27 @@
   <div class="title-inner">
     <p class="kicker">A FLOATING WORLD THAT WILL NOT HOLD STILL</p>
     <h1>CRUMBLE<br><span>ISLE</span></h1>
-    <p class="story">A last island drifts above the endless sky, and every twenty seconds the rim cracks away. Mine the rock, build bridges into the air, and gather the Sky Gems before the ground is gone.</p>
+    <p class="story">A last island drifts above the endless sky, and every twenty seconds the rim cracks away. Mine the rock, bridge into the air, forge upgrades from crystal shards, and gather the Sky Gems before the ground is gone.</p>
     <div class="controls-grid">
       <div><b>WASD</b><span>move</span></div>
       <div><b>Mouse</b><span>look</span></div>
-      <div><b>Space</b><span>jump</span></div>
+      <div><b>Space</b><span>jump / glide</span></div>
       <div><b>Left click</b><span>mine block</span></div>
       <div><b>Right click</b><span>place block</span></div>
-      <div><b>1 – 6</b><span>choose block</span></div>
-      <div><b>P / Esc</b><span>pause</span></div>
-      <div><b>Goal</b><span>8 Sky Gems</span></div>
+      <div><b>1 – 9</b><span>choose block</span></div>
+      <div><b>E</b><span>sky forge</span></div>
+      <div><b>H / P</b><span>help / pause</span></div>
     </div>
-    <button id="start-button" class="big-button" type="button">START DIGGING</button>
-    <p class="footnote">Score = gems × 100 + blocks placed × 5</p>
+    <div class="title-buttons">
+      <button id="start-button" class="big-button" type="button">START DIGGING</button>
+      <button id="settings-button" class="small-button" type="button">SETTINGS</button>
+      <button id="help-button" class="small-button" type="button">HELP</button>
+    </div>
+    <div id="best-row">
+      <div><span id="best-score">—</span><small>BEST SCORE</small></div>
+      <div><span id="best-time">—</span><small>BEST TIME</small></div>
+    </div>
+    <p class="footnote">8 gems to win · 3 hearts · score = gems × 100 + blocks placed × 5 + shards × 2</p>
   </div>
 </div>
 
@@ -60,15 +83,18 @@
   <div class="panel">
     <p class="kicker">TAKING A BREATH</p>
     <h2>PAUSED</h2>
-    <div class="controls-grid compact">
-      <div><b>WASD</b><span>move</span></div>
-      <div><b>Mouse</b><span>look</span></div>
-      <div><b>Space</b><span>jump</span></div>
-      <div><b>Left click</b><span>mine block</span></div>
-      <div><b>Right click</b><span>place block</span></div>
-      <div><b>1 – 6</b><span>choose block</span></div>
+    <div class="run-stats">
+      <div><span id="pause-gems">0</span><small>GEMS</small></div>
+      <div><span id="pause-placed">0</span><small>BLOCKS</small></div>
+      <div><span id="pause-shards">0</span><small>SHARDS</small></div>
+      <div><span id="pause-time">0:00</span><small>TIME</small></div>
     </div>
-    <button id="resume-button" class="big-button" type="button">BACK TO THE ISLE</button>
+    <div class="pause-buttons">
+      <button id="resume-button" class="big-button" type="button">BACK TO THE ISLE</button>
+      <button id="pause-settings" class="small-button" type="button">SETTINGS</button>
+      <button id="pause-help" class="small-button" type="button">HELP</button>
+      <button id="quit-button" class="small-button subtle" type="button">QUIT TO TITLE</button>
+    </div>
   </div>
 </div>
 
@@ -81,7 +107,9 @@
       <div><span id="win-score">0</span><small>FINAL SCORE</small></div>
       <div><span id="win-time">0:00</span><small>TIME</small></div>
       <div><span id="win-placed">0</span><small>BLOCKS PLACED</small></div>
+      <div><span id="win-shards">0</span><small>SHARDS</small></div>
     </div>
+    <p class="best-flag hidden" id="win-best">NEW BEST RUN</p>
     <button id="again-button" class="big-button" type="button">PLAY AGAIN</button>
   </div>
 </div>
@@ -95,8 +123,69 @@
       <div><span id="lose-score">0</span><small>FINAL SCORE</small></div>
       <div><span id="lose-gems">0</span><small>SKY GEMS</small></div>
       <div><span id="lose-time">0:00</span><small>TIME</small></div>
+      <div><span id="lose-shards">0</span><small>SHARDS</small></div>
     </div>
+    <p class="best-flag hidden" id="lose-best">NEW BEST SCORE</p>
     <button id="restart-button" class="big-button" type="button">TRY AGAIN</button>
+  </div>
+</div>
+
+<div id="forge" class="overlay hidden">
+  <div class="panel forge-panel">
+    <p class="kicker">THE SKY FORGE</p>
+    <h2>SPEND CRYSTAL SHARDS</h2>
+    <p class="forge-balance">You carry <b id="forge-shards">0</b> crystal shards</p>
+    <div id="forge-upgrades"></div>
+    <button id="forge-close" class="big-button" type="button">BACK TO THE ISLE</button>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <p class="kicker">SETTINGS</p>
+    <h2>HOW IT FEELS</h2>
+    <label class="setting-row" for="set-sensitivity">
+      <span>Mouse sensitivity</span>
+      <input id="set-sensitivity" type="range" min="0.4" max="2.4" step="0.05" value="1">
+      <b id="set-sensitivity-value">1.0×</b>
+    </label>
+    <label class="setting-row" for="set-volume">
+      <span>Master volume</span>
+      <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.75">
+      <b id="set-volume-value">75%</b>
+    </label>
+    <label class="setting-row" for="set-quality">
+      <span>Graphics quality</span>
+      <select id="set-quality">
+        <option value="low">Low · fewer particles</option>
+        <option value="medium" selected>Medium · balanced</option>
+        <option value="high">High · dense particles</option>
+      </select>
+    </label>
+    <button id="settings-close" class="big-button" type="button">DONE</button>
+  </div>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="panel help-panel">
+    <p class="kicker">HOW TO SURVIVE</p>
+    <h2>CONTROLS &amp; GOALS</h2>
+    <div class="help-columns">
+      <div>
+        <h3>Move</h3>
+        <p><b>WASD</b> walk · <b>Space</b> jump · <b>hold Space</b> in the air to glide once the cloak is forged</p>
+        <h3>Shape the isle</h3>
+        <p><b>Left click</b> mine · <b>Right click</b> place · <b>1 – 9</b> pick a block · <b>scroll</b> nothing, use the number keys</p>
+      </div>
+      <div>
+        <h3>Gather</h3>
+        <p>Collect <b>8 Sky Gems</b> from the drifting shards. Mine <b>crystal ore</b> for shards, then spend them at the <b>Sky Forge</b> (press <b>E</b> at the core).</p>
+        <h3>Survive</h3>
+        <p><b>3 hearts</b>: void falls and wisp touches cost one. Every second gem shortens the crumble. Storms shove you sideways every ~90 seconds.</p>
+      </div>
+    </div>
+    <p class="help-foot">Pause <b>P / Esc</b> · Help <b>H</b> · Achievements are listed top right.</p>
+    <button id="help-close" class="big-button" type="button">GOT IT</button>
   </div>
 </div>
 

@@ -23,6 +23,14 @@ export class Player {
     this.keys = new Set();
     this.bob = 0;
     this.fell = false;
+    this.health = 3;
+    this.maxHealth = 3;
+    this.sensitivity = 0.0023;
+    this.glideUnlocked = false;
+    this.gliding = false;
+    this.invuln = 0;
+    this.wind = new THREE.Vector3();
+    this.shake = 0;
 
     this.ray = { hit: false, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
     this.dir = new THREE.Vector3();
@@ -44,13 +52,40 @@ export class Player {
     this.pitch = -0.12;
     this.onGround = false;
     this.fell = false;
+    this.gliding = false;
+    this.invuln = 0;
+    this.health = this.maxHealth;
+    this.wind.set(0, 0, 0);
+    this.shake = 0;
   }
 
-  look(dx, dy, sensitivity = 0.0023) {
+  /** Puts the player back on their feet after a fall, without resetting the run. */
+  respawn(point) {
+    this.pos.copy(point);
+    this.vel.set(0, 0, 0);
+    this.fell = false;
+    this.onGround = false;
+    this.gliding = false;
+    this.invuln = 1.6;
+  }
+
+  look(dx, dy, sensitivity = this.sensitivity) {
     this.yaw -= dx * sensitivity;
     this.pitch -= dy * sensitivity;
     const limit = Math.PI / 2 - 0.02;
     this.pitch = Math.max(-limit, Math.min(limit, this.pitch));
+  }
+
+  /** Knocks the player away from a danger point and briefly protects them. */
+  hurt(from, force = 8) {
+    const dx = this.pos.x - from.x;
+    const dz = this.pos.z - from.z;
+    const len = Math.hypot(dx, dz) || 1;
+    this.vel.x += (dx / len) * force;
+    this.vel.z += (dz / len) * force;
+    this.vel.y = Math.max(this.vel.y, 4.6);
+    this.invuln = 1.4;
+    this.onGround = false;
   }
 
   setKey(code, down) {
@@ -114,6 +149,12 @@ export class Player {
     this.vel.x += (targetX - this.vel.x) * blend;
     this.vel.z += (targetZ - this.vel.z) * blend;
 
+    if (this.wind.lengthSq() > 0.01) {
+      this.vel.x += this.wind.x * dt;
+      this.vel.z += this.wind.z * dt;
+      this.wind.multiplyScalar(Math.max(0, 1 - dt * 0.9));
+    }
+
     this.vel.y -= GRAVITY * dt;
     this.vel.y = Math.max(-32, this.vel.y);
 
@@ -121,6 +162,15 @@ export class Player {
       this.vel.y = JUMP;
       this.onGround = false;
     }
+
+    // Glide cloak: holding jump while falling slows the descent to a gentle drift.
+    this.gliding = false;
+    if (this.glideUnlocked && keys.has('Space') && !this.onGround && this.vel.y < -1.2) {
+      this.vel.y = Math.max(this.vel.y, -2.5);
+      this.gliding = true;
+    }
+
+    if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
 
     this.onGround = false;
     this.stepAxis('x', this.vel.x * dt);
